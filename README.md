@@ -28,8 +28,7 @@ Run the worker as a separate process/service alongside the API:
 cd backend
 python -m app.worker
 ```
-Default polling interval is 60 seconds; configure `NODE_POLL_INTERVAL_SECONDS=60 (poll cadence; minimum 30 seconds)
-NODE_SNAPSHOT_RETENTION_DAYS=30 (delete snapshots older than this many days)
+Default polling interval is 60 seconds; configure `NODE_POLL_INTERVAL_SECONDS` (minimum 30 seconds). Snapshot history is retained for 30 days by default; configure `NODE_SNAPSHOT_RETENTION_DAYS` (minimum effective one day).
 
 ## Razorpay setup
 1. Create three monthly INR Plans in Razorpay Dashboard matching the prices above.
