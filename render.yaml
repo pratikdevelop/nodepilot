@@ -1,0 +1,38 @@
+# Temporary preview stack. This intentionally does not create the paid background worker.
+# Deploy the worker separately after selecting a paid Render background-worker instance.
+services:
+  - type: web
+    name: nodepilot-api-preview
+    runtime: python
+    region: singapore
+    plan: free
+    branch: feat/node-onboarding-monitoring
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: APP_ENV
+        value: preview
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nodepilot-preview-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN
+        value: http://localhost:3000
+      - key: NODE_POLL_INTERVAL_SECONDS
+        value: "60"
+      - key: NODE_SNAPSHOT_RETENTION_DAYS
+        value: "30"
+
+databases:
+  - name: nodepilot-preview-db
+    databaseName: nodepilot_preview
+    user: nodepilot_preview
+    region: singapore
+    plan: free
