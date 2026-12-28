@@ -46,6 +46,12 @@ Set `DATABASE_URL` only in Render's private environment variables. It contains t
 
 The backend uses a small SQLAlchemy pool (`DATABASE_POOL_SIZE=3`, `DATABASE_MAX_OVERFLOW=2`) and `search_path=nodepilot,public`. Run the Supabase migration before starting the API; application startup verifies that `nodepilot.users` exists and does not create schema objects automatically.
 
+## Legacy public-schema cleanup
+
+Removed four unused legacy social-app tables from the existing Supabase `public` schema: `snaps`, `snap_likes`, `messages`, and `notifications`. The tables had zero rows when inspected. This cleanup is recorded in migration `20261228091626_drop_unused_legacy_public_tables.sql`.
+
+Kept `public.profiles` and `public.handle_new_user()`: the table contains an existing profile record and the `auth.users` signup trigger uses that function to create profiles. Removing them without an explicit decision would break that existing Supabase Auth signup hook. The PostgreSQL `public` schema itself is also retained; NodePilot's own database remains isolated in `nodepilot`.
+
 ## Razorpay setup
 1. Create three monthly INR Plans in Razorpay Dashboard matching the prices above.
 2. Put each resulting plan ID into `RAZORPAY_PLAN_STARTER`, `RAZORPAY_PLAN_PRO` and `RAZORPAY_PLAN_BUSINESS`.
