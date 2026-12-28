@@ -1,12 +1,13 @@
-# Temporary preview stack. This intentionally does not create the paid background worker.
-# Deploy the worker separately after selecting a paid Render background-worker instance.
+# Preview API connected to the existing Supabase PostgreSQL project.
+# Copy the Session pooler URL from Supabase Dashboard -> Connect -> Session pooler.
+# Use port 5432, keep the real database password only in Render's secret environment.
 services:
   - type: web
     name: nodepilot-api-preview
     runtime: python
-    region: singapore
+    region: virginia
     plan: free
-    branch: feat/node-onboarding-monitoring
+    branch: feat/supabase-database
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -15,10 +16,18 @@ services:
     envVars:
       - key: APP_ENV
         value: preview
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_MINUTES
+        value: "30"
       - key: DATABASE_URL
-        fromDatabase:
-          name: nodepilot-preview-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_POOL_SIZE
+        value: "3"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "2"
       - key: JWT_SECRET
         generateValue: true
       - key: CREDENTIAL_ENCRYPTION_KEY
@@ -29,10 +38,3 @@ services:
         value: "60"
       - key: NODE_SNAPSHOT_RETENTION_DAYS
         value: "30"
-
-databases:
-  - name: nodepilot-preview-db
-    databaseName: nodepilot_preview
-    user: nodepilot_preview
-    region: singapore
-    plan: free

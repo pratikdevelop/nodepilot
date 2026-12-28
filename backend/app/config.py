@@ -1,10 +1,14 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str
+    database_ssl: bool = False
+    database_pool_size: int = 3
+    database_max_overflow: int = 2
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 30
@@ -25,11 +29,22 @@ class Settings(BaseSettings):
     def use_asyncpg_driver(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        if value.startswith("postgres://"):
-            return value.replace("postgres://", "postgresql+asyncpg://", 1)
-        if value.startswith("postgresql://"):
-            return value.replace("postgresql://", "postgresql+asyncpg://", 1)
-        return value
+
+        normalized = value
+        if normalized.startswith("postgres://"):
+            normalized = normalized.replace("postgres://", "postgresql://", 1)
+
+        parsed = make_url(normalized)
+        if parsed.drivername in {"postgres", "postgresql"}:
+            parsed = parsed.set(drivername="postgresql+asyncpg")
+
+        # TLS is configured explicitly with asyncpg connect_args. Supabase
+        # connection strings sometimes include sslmode=require (libpq syntax).
+        query = dict(parsed.query)
+        query.pop("sslmode", None)
+        query.pop("ssl", None)
+        parsed = parsed.set(query=query)
+        return parsed.render_as_string(hide_password=False)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
