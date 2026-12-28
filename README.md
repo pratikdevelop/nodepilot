@@ -57,7 +57,7 @@ The backend uses a small SQLAlchemy pool (`DATABASE_POOL_SIZE=3`, `DATABASE_MAX_
 Never activate paid access from a browser redirect alone. Razorpay subscription webhooks are authoritative for subscription state.
 
 ## Local development
-Backend:
+Backend (ensure the target Postgres database has the NodePilot migration applied before starting the API):
 ```bash
 cd backend
 python -m venv .venv
@@ -78,7 +78,7 @@ npm run dev
 Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
 
 ## Cloud deployment
-Deploy the frontend, API, and worker as separate services. Use managed PostgreSQL, TLS, a secret manager, private service-to-database networking, encrypted backups, structured logs and monitoring. Apply egress firewall rules before enabling customer-supplied RPC endpoints. Keep Bitcoin Core RPC inaccessible from the public internet except through an approved HTTPS gateway with read-only credentials.
+Deploy the frontend, API, and worker as separate services. This project uses Supabase PostgreSQL for the application database. Keep the session-pooler connection string server-side in Render, use TLS, a secret manager, encrypted backups, structured logs and monitoring. Apply egress firewall rules before enabling customer-supplied RPC endpoints. Keep Bitcoin Core RPC inaccessible from the public internet except through an approved HTTPS gateway with read-only credentials.
 
 ## Preview deployment (Vercel + Render)
 
