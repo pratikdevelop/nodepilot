@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    razorpay_plan_starter: str = ""
+    razorpay_plan_pro: str = ""
+    razorpay_plan_business: str = ""
+    razorpay_subscription_total_count: int = 1200
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
