@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from sqlalchemy import select
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import delete, select
 
 from .database import SessionLocal
 from .models import Node, NodeSnapshot
@@ -40,6 +41,19 @@ async def poll_once() -> int:
             except Exception:
                 await db.rollback()
                 logger.exception("node_check_unexpected_error node_id=%s", node.id)
+        retention_days = max(1, settings.node_snapshot_retention_days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+        result = await db.execute(
+            delete(NodeSnapshot).where(NodeSnapshot.captured_at < cutoff)
+        )
+        deleted = result.rowcount or 0
+        await db.commit()
+        if deleted:
+            logger.info(
+                "snapshot_retention_complete deleted=%s retention_days=%s",
+                deleted,
+                retention_days,
+            )
         return successful
 
 async def main() -> None:
