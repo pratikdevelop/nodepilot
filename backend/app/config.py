@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     razorpay_plan_pro: str = ""
     razorpay_plan_business: str = ""
     razorpay_subscription_total_count: int = 1200
+    node_poll_interval_seconds: int = 60
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()
