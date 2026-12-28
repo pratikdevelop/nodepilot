@@ -40,3 +40,20 @@ def test_local_postgres_url_uses_asyncpg_driver():
 def test_database_pool_settings_are_conservative_for_preview():
     assert Settings.model_fields["database_pool_size"].default == 3
     assert Settings.model_fields["database_max_overflow"].default == 2
+
+
+def test_cors_origins_strip_whitespace_and_trailing_slashes():
+    assert Settings.parse_cors_origins(
+        " https://nodepilot-three.vercel.app/ , https://preview.example.com "
+    ) == [
+        "https://nodepilot-three.vercel.app",
+        "https://preview.example.com",
+    ]
+
+
+def test_cors_origins_ignore_empty_entries():
+    assert Settings.parse_cors_origins(
+        "https://nodepilot-three.vercel.app,,  ,"
+    ) == [
+        "https://nodepilot-three.vercel.app"
+    ]
