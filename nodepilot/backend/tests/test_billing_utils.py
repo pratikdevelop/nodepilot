@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from datetime import timezone
 from app.billing_utils import (
     period_end_from_epoch,
     status_for_event,
