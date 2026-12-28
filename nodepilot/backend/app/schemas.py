@@ -18,3 +18,11 @@ class NodeIn(BaseModel):
     rpc_url: HttpUrl
     rpc_username: str = Field(min_length=1, max_length=120)
     rpc_password: str = Field(min_length=1, max_length=256)
+
+class PlanCheckoutIn(BaseModel):
+    plan_id: str = Field(pattern=r"^(starter|pro|business)$")
+
+class SubscriptionPaymentVerificationIn(BaseModel):
+    razorpay_payment_id: str = Field(min_length=8, max_length=128)
+    razorpay_subscription_id: str = Field(min_length=8, max_length=128)
+    razorpay_signature: str = Field(min_length=32, max_length=256)
