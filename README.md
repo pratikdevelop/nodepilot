@@ -109,20 +109,20 @@ Set the Render service Root Directory to `backend`; build command `pip install -
 Required variables:
 
 ```dotenv
-APP_ENV=production
+APP_ENV=preview
 
 # Paste the exact Supabase Connect -> Session pooler URI.
 # It includes the DB password. Do not commit it or send it to the browser.
-DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@<SESSION_POOLER_HOST>:5432/postgres
+DATABASE_URL=postgresql://postgres.crnwvwyudgjhbyjossdv:<DB_PASSWORD>@<SESSION_POOLER_HOST_FROM_SUPABASE_CONNECT>:5432/postgres
 DATABASE_SSL=true
 DATABASE_POOL_SIZE=3
 DATABASE_MAX_OVERFLOW=2
 
-# Generate two different strong random values and keep them private.
-JWT_SECRET=<GENERATE_A_LONG_RANDOM_SECRET>
+# Render Blueprint generates this independent 256-bit secret.
+JWT_SECRET=<RENDER_GENERATED_SECRET>
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_MINUTES=30
-CREDENTIAL_ENCRYPTION_KEY=<GENERATE_A_FERNET_KEY>
+CREDENTIAL_ENCRYPTION_KEY=<RENDER_GENERATED_FERNET_COMPATIBLE_BASE64_KEY>
 
 # Exact Vercel origin(s), comma-separated if using preview + production.
 FRONTEND_ORIGIN=https://<your-vercel-domain>
@@ -134,9 +134,9 @@ NODE_SNAPSHOT_RETENTION_DAYS=30
 Notes:
 - Supabase Connect should be set to **Session pooler** (port 5432). Copy its hostname and username exactly from the dashboard; do not guess the pooler host. The backend normalizes `postgresql://` to SQLAlchemy's asyncpg driver.
 - If the copied URL contains `sslmode=require`, the backend strips that libpq option and uses `DATABASE_SSL=true` for asyncpg.
-- Generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` from the backend virtual environment. This value must remain stable across deploys; changing it makes previously stored RPC passwords undecryptable.
-- Use a different `JWT_SECRET` and Fernet key from any local/dev environment. Do not reuse the same key.
-- For Render, `JWT_SECRET` can be set to `generateValue: true` in the Blueprint. Generate the Fernet key separately with the command above (or use an independent secure 32-byte URL-safe Base64 key).
+- The Render Blueprint generates a different random 256-bit Base64 value for `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`. The latter is used as the Fernet key; keep it unchanged across deploys or previously stored RPC passwords cannot be decrypted.
+- For local development or a manually created Render service, generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` from the backend virtual environment. Generate a separate strong `JWT_SECRET` (for example, `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+- URL-encode special characters in the database password if you manually construct a PostgreSQL connection URI; safest is to copy the full Session pooler URI from Supabase Connect.
 - Keep all the above values in Render's secret/environment settings, not in GitHub. Never prefix backend secrets with `NEXT_PUBLIC_`.
 
 ### Razorpay (only when enabling subscription checkout)
