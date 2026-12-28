@@ -57,3 +57,10 @@ def test_cors_origins_ignore_empty_entries():
     ) == [
         "https://nodepilot-three.vercel.app"
     ]
+
+def test_mock_billing_is_enabled_only_for_nonproduction_environments():
+    assert Settings.allows_mock_billing("preview", "mock") is True
+    assert Settings.allows_mock_billing("development", "mock") is True
+    assert Settings.allows_mock_billing("test", "mock") is True
+    assert Settings.allows_mock_billing("production", "mock") is False
+    assert Settings.allows_mock_billing("preview", "razorpay") is False
