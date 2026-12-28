@@ -32,14 +32,6 @@ async def get_owned_node(node_id: str, org_id, db: AsyncSession) -> Node:
         raise HTTPException(404, "Node not found")
     return node
 
-async def latest_snapshot(node_id, db: AsyncSession):
-    return await db.scalar(
-        select(NodeSnapshot)
-        .where(NodeSnapshot.node_id == node_id)
-        .order_by(NodeSnapshot.captured_at.desc())
-        .limit(1)
-    )
-
 def snapshot_payload(snapshot):
     if not snapshot:
         return None
@@ -67,17 +59,25 @@ async def list_nodes(user=Depends(current_user), db: AsyncSession = Depends(get_
     org_id = await get_org_id(user, db)
     if not org_id:
         raise HTTPException(404, "Organization not found")
+    latest_snapshot_id = (
+        select(NodeSnapshot.id)
+        .where(NodeSnapshot.node_id == Node.id)
+        .order_by(NodeSnapshot.captured_at.desc())
+        .limit(1)
+        .correlate(Node)
+        .scalar_subquery()
+    )
     rows = (
-        await db.scalars(
-            select(Node)
+        await db.execute(
+            select(Node, NodeSnapshot)
+            .outerjoin(NodeSnapshot, NodeSnapshot.id == latest_snapshot_id)
             .where(Node.organization_id == org_id)
             .order_by(Node.created_at.desc())
         )
     ).all()
 
     result = []
-    for node in rows:
-        snapshot = await latest_snapshot(node.id, db)
+    for node, snapshot in rows:
         result.append({
             "id": str(node.id),
             "name": node.name,
