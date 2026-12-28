@@ -20,6 +20,8 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_MINUTES
         value: "30"
+      - key: BILLING_MODE
+        value: mock
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_SSL
