@@ -52,6 +52,89 @@ Removed four unused legacy social-app tables from the existing Supabase `public`
 
 Kept `public.profiles` and `public.handle_new_user()`: the table contains an existing profile record and the `auth.users` signup trigger uses that function to create profiles. Removing them without an explicit decision would break that existing Supabase Auth signup hook. The PostgreSQL `public` schema itself is also retained; NodePilot's own database remains isolated in `nodepilot`.
 
+## Preview mock billing (no Razorpay account required)
+
+The Render preview service uses `APP_ENV=preview` and `BILLING_MODE=mock` so the complete application flow can be tested before Razorpay plans exist.
+
+- The dashboard labels this clearly as **DEMO BILLING · NO REAL PAYMENT**.
+- Selecting Starter, Pro or Business creates an internal `provider=mock` subscription, marks it active for 30 days and unlocks that plan's node limit.
+- No Razorpay API request, payment, checkout signature or webhook is generated.
+- In preview mode, users can switch demo plans to test different node limits.
+- Mock subscriptions stop granting access when mock mode is disabled or their 30-day period expires.
+- Mock billing is enabled only when `BILLING_MODE=mock` and `APP_ENV` is `development`, `test` or `preview`. In production, set `APP_ENV=production` and `BILLING_MODE=razorpay`. The node API rejects mock subscriptions when mock mode is disabled.
+
+### Detailed preview test flow
+
+Set the API base URL (use the deployed Render URL):
+
+```bash
+export API="https://nodepilot-oim6.onrender.com"
+```
+
+1. **Check service and billing mode**
+   - Open `$API/health`; expect HTTP 200 and `"status":"ok"`.
+   - Run `curl -s "$API/api/v1/billing/config"`; expect `{"mode":"mock","demo_mode":true}`.
+   - Run `curl -s "$API/api/v1/billing/plans"`; expect Starter (₹199, 1 node), Pro (₹799, 5 nodes), Business (₹2,499, 25 nodes).
+
+2. **Register a new test workspace**
+   ```bash
+   curl -s -X POST "$API/api/v1/auth/register" \
+     -H "Content-Type: application/json" \
+     -d '{"email":"demo+one@example.com","password":"ChangeThis-Demo-123!","organization_name":"NodePilot Demo"}'
+   ```
+   Use a unique email each time. Copy the returned `access_token` into a shell variable:
+   ```bash
+   export TOKEN="<access_token>"
+   ```
+   For an existing test user, call `POST /api/v1/auth/login` with its email and password instead.
+
+3. **Check the initial subscription**
+   ```bash
+   curl -s "$API/api/v1/billing/subscription" \
+     -H "Authorization: Bearer $TOKEN"
+   ```
+   Expect `status=no_subscription` and `plan_id=null`.
+
+4. **Activate a demo plan (no payment)**
+   ```bash
+   curl -s -X POST "$API/api/v1/billing/checkout" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"plan_id":"starter"}'
+   ```
+   Expect `provider=mock`, `checkout_mode=mock`, `subscription_status=active`, and a message stating no payment was processed. The dashboard should show the demo billing notice and Starter as the active plan.
+
+5. **Verify subscription and node allowance**
+   - Call `GET /api/v1/billing/subscription` again; expect `status=active`, `plan_id=starter`, `node_limit=1`, and a period end about 30 days in the future.
+   - Call `GET /api/v1/nodes`; expect an empty list for a new workspace.
+   - Switch to Pro or Business from the dashboard, or repeat the checkout request with `{"plan_id":"pro"}`; the demo plan should change and the allowance should become 5. Switching plans does not charge money.
+
+6. **Test the paid-plan gate with a second account**
+   - Register/login with another test account and do not activate a plan.
+   - A node creation attempt with a valid request body should be rejected with HTTP 402 before the RPC endpoint is contacted.
+   - The first account's subscription and nodes must not be visible to the second account.
+
+7. **Test Bitcoin node onboarding with a real test node**
+   - Use a Bitcoin Core testnet or regtest node behind a publicly reachable HTTPS reverse proxy with a valid TLS certificate and a dedicated read-only RPC user.
+   - Submit its HTTPS RPC URL, RPC username and password in the dashboard. Expect the API to test read-only RPC access, save the node and its first snapshot, and return HTTP 201.
+   - Do not use fake credentials or expose Bitcoin Core's native RPC port. The cloud API rejects localhost/private destinations, so a local-only `127.0.0.1` endpoint will not work from Render.
+
+8. **Test monitoring and history**
+   - Click **Check now**. Expect a successful result and a new snapshot.
+   - Call `GET /api/v1/nodes/<NODE_ID>/metrics?hours=24`; expect the saved sample(s).
+   - Refresh the dashboard; confirm node count, chain, block height, peer count and last sample are shown.
+
+9. **Test node limits and deletion**
+   - With Starter, add one node; attempting a second valid node should return HTTP 403 because the plan allows one node.
+   - Switch to Pro and verify that the allowance shown becomes five nodes.
+   - Remove the test node and confirm it disappears from the dashboard and node list.
+
+10. **Test authentication boundaries**
+    - Call `GET /api/v1/billing/subscription` and `GET /api/v1/nodes` without an Authorization header; expect HTTP 401.
+    - Confirm that one organization cannot read or delete another organization's nodes by using a node ID from a different test account.
+
+Do not enter real customer RPC credentials during preview testing. Mock billing tests only the subscription gate; Bitcoin node monitoring still requires a real, controlled test Bitcoin Core endpoint.
+
 ## Razorpay setup
 1. Create three monthly INR Plans in Razorpay Dashboard matching the prices above.
 2. Put each resulting plan ID into `RAZORPAY_PLAN_STARTER`, `RAZORPAY_PLAN_PRO` and `RAZORPAY_PLAN_BUSINESS`.
