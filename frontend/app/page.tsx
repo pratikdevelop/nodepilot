@@ -116,6 +116,7 @@ export default function Home() {
 
 function Dashboard({ token, email, onLogout }: { token: string; email: string; onLogout: () => void }) {
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [billingMode, setBillingMode] = useState<"razorpay" | "mock">("razorpay");
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [samples, setSamples] = useState<MetricSample[]>([]);
@@ -134,13 +135,18 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
   const headers = useMemo(() => ({ Authorization: "Bearer " + token }), [token]);
 
   const refresh = useCallback(async () => {
-    const [plansResponse, subscriptionResponse, nodesResponse] = await Promise.all([
+    const [plansResponse, subscriptionResponse, nodesResponse, billingConfigResponse] = await Promise.all([
       fetch(API + "/api/v1/billing/plans"),
       fetch(API + "/api/v1/billing/subscription", { headers }),
       fetch(API + "/api/v1/nodes", { headers }),
+      fetch(API + "/api/v1/billing/config"),
     ]);
     if (plansResponse.ok) setPlans(await plansResponse.json());
     if (subscriptionResponse.ok) setSubscription(await subscriptionResponse.json());
+    if (billingConfigResponse.ok) {
+      const billingConfig = await billingConfigResponse.json();
+      setBillingMode(billingConfig.mode === "mock" ? "mock" : "razorpay");
+    }
     if (nodesResponse.ok) {
       const rows: NodeItem[] = await nodesResponse.json();
       setNodes(rows);
@@ -199,6 +205,11 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Could not start checkout");
+      if (data.checkout_mode === "mock") {
+        setMessage("Demo subscription activated for " + plan.name + ". No payment was charged.");
+        await refresh();
+        return;
+      }
       if (!checkoutLoaded || !window.Razorpay) throw new Error("Razorpay Checkout is still loading.");
       const checkout = new window.Razorpay({
         key: data.key_id,
@@ -384,18 +395,44 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
         <div className="card">
           <div className="tag">SUBSCRIPTION</div>
           <h2>Choose your plan</h2>
-          <p className="muted">Paid plans only. Node capacity is enforced by the API.</p>
+          {billingMode === "mock" ? (
+            <p className="tag">DEMO BILLING · NO REAL PAYMENT</p>
+          ) : (
+            <p className="muted">Paid plans only. Node capacity is enforced by the API.</p>
+          )}
           <div className="plan-list">
             {plans.map(plan => (
               <div className="plan-row" key={plan.id}>
                 <div><strong>{plan.name}</strong><div className="muted">₹{plan.price_rupees.toLocaleString("en-IN")}/month · {plan.node_limit} node{plan.node_limit > 1 ? "s" : ""}</div></div>
-                <button className="btn" disabled={busyPlan !== "" || subscription?.status === "active"} onClick={() => void startCheckout(plan)}>
-                  {busyPlan === plan.id ? "Starting…" : subscription?.status === "active" ? "Active" : "Subscribe"}
+                <button
+                  className="btn"
+                  disabled={
+                    busyPlan !== "" ||
+                    (subscription?.status === "active" && billingMode !== "mock") ||
+                    (billingMode === "mock" && subscription?.status === "active" && subscription.plan_id === plan.id)
+                  }
+                  onClick={() => void startCheckout(plan)}
+                >
+                  {busyPlan === plan.id
+                    ? "Starting…"
+                    : billingMode === "mock" && subscription?.status === "active" && subscription.plan_id === plan.id
+                      ? "Current demo plan"
+                      : billingMode === "mock" && subscription?.status === "active"
+                        ? "Switch demo plan"
+                        : subscription?.status === "active"
+                          ? "Active"
+                          : billingMode === "mock"
+                            ? "Activate demo plan"
+                            : "Subscribe"}
                 </button>
               </div>
             ))}
           </div>
-          <p className="hint">Razorpay webhooks activate a plan after provider confirmation; the browser checkout callback alone does not grant access.</p>
+          <p className="hint">
+            {billingMode === "mock"
+              ? "Preview only: selecting a plan activates a demo subscription for testing. No payment is collected. You can switch demo plans to test node limits."
+              : "Razorpay webhooks activate a plan after provider confirmation; the browser checkout callback alone does not grant access."}
+          </p>
         </div>
       </section>
       {message && <p className="notice" role="status">{message}</p>}
