@@ -63,6 +63,40 @@ Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
 ## Cloud deployment
 Deploy the frontend, API, and worker as separate services. Use managed PostgreSQL, TLS, a secret manager, private service-to-database networking, encrypted backups, structured logs and monitoring. Apply egress firewall rules before enabling customer-supplied RPC endpoints. Keep Bitcoin Core RPC inaccessible from the public internet except through an approved HTTPS gateway with read-only credentials.
 
+## Temporary preview deployment (Vercel + Render)
+
+This branch includes a Render Blueprint at the repository root. It provisions a temporary FastAPI preview service and a free Render Postgres database in Singapore. It deliberately does not provision the background worker because Render background workers require a paid compute plan.
+
+### Render API and database
+
+1. In Render, create a new Blueprint and connect this repository.
+2. Select branch `feat/node-onboarding-monitoring` and use the root `render.yaml`.
+3. During setup, provide `CREDENTIAL_ENCRYPTION_KEY`. Generate a valid Fernet key locally with:
+
+   ```bash
+   cd backend
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+4. After the API is created, open its `/health` URL. A healthy response confirms that the API can query its database.
+5. Keep the Render API service's `FRONTEND_ORIGIN` as localhost until the Vercel frontend URL is known.
+
+### Vercel frontend
+
+1. Import `pratikdevelop/nodepilot` into Vercel.
+2. Set the Vercel project Root Directory to `frontend`; keep the default Next.js framework, install command and build command.
+3. Deploy branch `feat/node-onboarding-monitoring` as a preview.
+4. Set the Vercel environment variable `NEXT_PUBLIC_API_URL` to the Render API URL, for example `https://nodepilot-api-preview.onrender.com`, then redeploy the preview.
+5. Set Render's `FRONTEND_ORIGIN` to the exact Vercel deployment origin (scheme and hostname only).
+
+### Preview limitations
+
+- This is a temporary test environment, not production. Render free web services spin down after 15 minutes without inbound traffic, and free Render Postgres databases expire after 30 days.
+- The polling worker is not included in the free Blueprint. Manual node checks are available; automatic polling requires adding a separately billed Render background worker running `python -m app.worker`.
+- Billing checkout requires Razorpay test-mode API credentials, webhook secret and test plan IDs to be configured in Render. Until those are configured and a test subscription is active, node onboarding remains blocked by the paid-plan check.
+- Do not add a real Bitcoin node to this public preview until cloud outbound network restrictions are configured. Use a non-production node and read-only RPC credentials only.
+- The Blueprint has automatic deploys disabled. Deploy the preview manually from Render after changes.
+
 ## Security / MVP boundaries
 - Node RPC credentials are encrypted at rest using Fernet and are never returned by the API.
 - Node endpoints are organization-scoped and node limits are enforced from the paid plan.
