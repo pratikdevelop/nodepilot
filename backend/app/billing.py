@@ -1,5 +1,7 @@
 import hashlib
 import json
+import uuid
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 import httpx
 from sqlalchemy import select
@@ -56,6 +58,14 @@ async def plans():
         for item in DEFAULT_PLANS
     ]
 
+@router.get("/config")
+async def billing_config():
+    """Expose the active checkout mode without returning any payment credentials."""
+    return {
+        "mode": "mock" if settings.mock_billing_enabled else "razorpay",
+        "demo_mode": settings.mock_billing_enabled,
+    }
+
 @router.get("/subscription")
 async def my_subscription(user=Depends(current_user), db: AsyncSession = Depends(get_db)):
     org_id = await organization_id_for(user, db)
@@ -67,12 +77,16 @@ async def my_subscription(user=Depends(current_user), db: AsyncSession = Depends
     if not sub:
         return {"status": "no_subscription", "plan_id": None, "current_period_end": None}
     plan = await db.get(Plan, sub.plan_id)
+    effective_status = sub.status.value
+    if sub.provider == "mock" and not settings.mock_billing_enabled:
+        effective_status = "expired"
     return {
-        "status": sub.status.value,
+        "status": effective_status,
         "plan_id": sub.plan_id,
         "plan_name": plan.name if plan else None,
         "node_limit": plan.node_limit if plan else 0,
         "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
+        "billing_provider": sub.provider,
     }
 
 @router.post("/checkout")
@@ -81,13 +95,6 @@ async def checkout(body: PlanCheckoutIn, user=Depends(current_user), db: AsyncSe
     if not plan_data:
         raise HTTPException(404, "Unknown plan")
 
-    provider_plan_id = getattr(settings, RAZORPAY_PLAN_SETTINGS[body.plan_id])
-    if not settings.razorpay_key_id or not settings.razorpay_key_secret or not provider_plan_id:
-        raise HTTPException(
-            503,
-            "Razorpay is not fully configured. Add API keys and the matching Razorpay plan ID.",
-        )
-
     org_id = await organization_id_for(user, db)
     if not org_id:
         raise HTTPException(404, "Organization not found")
@@ -95,9 +102,44 @@ async def checkout(body: PlanCheckoutIn, user=Depends(current_user), db: AsyncSe
     sub = await db.scalar(
         select(Subscription).where(Subscription.organization_id == org_id)
     )
-    if sub and sub.status == SubscriptionStatus.active:
+
+    if sub and sub.status == SubscriptionStatus.active and sub.provider != "mock":
         raise HTTPException(409, "Your organization already has an active subscription.")
-    if sub and sub.status == SubscriptionStatus.pending and sub.provider_subscription_id:
+
+    if settings.mock_billing_enabled:
+        now = datetime.now(timezone.utc)
+        if sub is None:
+            sub = Subscription(
+                organization_id=org_id,
+                plan_id=body.plan_id,
+                status=SubscriptionStatus.active,
+                provider="mock",
+            )
+            db.add(sub)
+        sub.plan_id = body.plan_id
+        sub.status = SubscriptionStatus.active
+        sub.provider = "mock"
+        sub.provider_subscription_id = f"mock_{uuid.uuid4().hex}"
+        sub.current_period_end = now + timedelta(days=30)
+        sub.updated_at = now
+        await db.commit()
+        return {
+            "provider": "mock",
+            "checkout_mode": "mock",
+            "subscription_id": sub.provider_subscription_id,
+            "subscription_status": "active",
+            "plan": plan_data,
+            "message": "Demo subscription activated. No payment was processed.",
+        }
+
+    provider_plan_id = getattr(settings, RAZORPAY_PLAN_SETTINGS[body.plan_id])
+    if not settings.razorpay_key_id or not settings.razorpay_key_secret or not provider_plan_id:
+        raise HTTPException(
+            503,
+            "Razorpay is not fully configured. Add API keys and the matching Razorpay plan ID.",
+        )
+
+    if sub and sub.status == SubscriptionStatus.pending and sub.provider == "razorpay" and sub.provider_subscription_id:
         if sub.plan_id != body.plan_id:
             raise HTTPException(
                 409,
@@ -124,6 +166,7 @@ async def checkout(body: PlanCheckoutIn, user=Depends(current_user), db: AsyncSe
         sub.plan_id = body.plan_id
         sub.status = SubscriptionStatus.pending
         sub.provider = "razorpay"
+        sub.current_period_end = None
 
     request_payload = {
         "plan_id": provider_plan_id,
@@ -181,6 +224,7 @@ async def verify_checkout(
     sub = await db.scalar(
         select(Subscription).where(
             Subscription.organization_id == org_id,
+            Subscription.provider == "razorpay",
             Subscription.provider_subscription_id == body.razorpay_subscription_id,
         )
     )
@@ -245,7 +289,10 @@ async def razorpay_webhook(
     if provider_subscription_id:
         sub = await db.scalar(
             select(Subscription)
-            .where(Subscription.provider_subscription_id == provider_subscription_id)
+            .where(
+                Subscription.provider == "razorpay",
+                Subscription.provider_subscription_id == provider_subscription_id,
+            )
             .with_for_update()
         )
         if sub:
