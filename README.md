@@ -71,13 +71,7 @@ This branch includes a Render Blueprint at the repository root. It provisions a 
 
 1. In Render, create a new Blueprint and connect this repository.
 2. Select branch `feat/node-onboarding-monitoring` and use the root `render.yaml`.
-3. During setup, provide `CREDENTIAL_ENCRYPTION_KEY`. Generate a valid Fernet key locally with:
-
-   ```bash
-   cd backend
-   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-   ```
-
+3. Render generates `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY` automatically for this service.
 4. After the API is created, open its `/health` URL. A healthy response confirms that the API can query its database.
 5. Keep the Render API service's `FRONTEND_ORIGIN` as localhost until the Vercel frontend URL is known.
 
