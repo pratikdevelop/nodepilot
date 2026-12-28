@@ -118,6 +118,8 @@ async def rpc_call(
     except ValueError as exc:
         raise NodeRpcError("The RPC endpoint returned an invalid JSON response.") from exc
 
+    if not isinstance(body, dict):
+        raise NodeRpcError("The RPC endpoint returned an unexpected response shape.")
     if response.status_code >= 400 or body.get("error"):
         # Do not reflect remote response bodies; they may contain internal details.
         raise NodeRpcError("Bitcoin Core rejected the RPC request. Check credentials and read-only RPC permissions.")
