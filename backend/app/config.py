@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     razorpay_plan_pro: str = ""
     razorpay_plan_business: str = ""
     razorpay_subscription_total_count: int = 1200
+    billing_mode: str = "razorpay"
     node_poll_interval_seconds: int = 60
     node_snapshot_retention_days: int = 30
 
@@ -45,6 +46,25 @@ class Settings(BaseSettings):
         query.pop("ssl", None)
         parsed = parsed.set(query=query)
         return parsed.render_as_string(hide_password=False)
+
+    @field_validator("billing_mode")
+    @classmethod
+    def validate_billing_mode(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"razorpay", "mock"}:
+            raise ValueError("BILLING_MODE must be either razorpay or mock.")
+        return normalized
+
+    @staticmethod
+    def allows_mock_billing(app_env: str, billing_mode: str) -> bool:
+        return (
+            billing_mode.strip().lower() == "mock"
+            and app_env.strip().lower() in {"development", "test", "preview"}
+        )
+
+    @property
+    def mock_billing_enabled(self) -> bool:
+        return self.allows_mock_billing(self.app_env, self.billing_mode)
 
     @staticmethod
     def parse_cors_origins(value: str) -> list[str]:
