@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: nodepilot/backend/requirements.txt
       - run: pip install -r requirements.txt
       - run: python -m compileall -q app
-      - run: pytest -q
+      - run: python -m pytest -q
 
   frontend:
     runs-on: ubuntu-latest
