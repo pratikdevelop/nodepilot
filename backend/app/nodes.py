@@ -97,8 +97,11 @@ async def add_node(body: NodeIn, user=Depends(current_user), db: AsyncSession = 
     sub = await db.scalar(
         select(Subscription).where(Subscription.organization_id == org_id)
     )
-    if not sub or sub.status != SubscriptionStatus.active:
-        raise HTTPException(402, "An active paid subscription is required")
+    subscription_active = bool(sub and sub.status == SubscriptionStatus.active)
+    provider_allowed = bool(sub and sub.provider == "razorpay")
+    mock_allowed = bool(sub and sub.provider == "mock" and settings.mock_billing_enabled)
+    if not subscription_active or not (provider_allowed or mock_allowed):
+        raise HTTPException(402, "An active subscription is required")
 
     plan = await db.get(Plan, sub.plan_id)
     count = await db.scalar(
