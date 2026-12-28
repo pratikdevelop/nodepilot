@@ -127,23 +127,53 @@ async def rpc_call(
         raise NodeRpcError("The RPC endpoint response did not contain a result.")
     return body["result"], latency_ms
 
+def _non_negative_int(data: dict, field: str, default: int = 0) -> int:
+    value = data.get(field, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise NodeRpcError("Bitcoin Core returned an invalid numeric status field.")
+    return value
+
+
+def collect_node_status_payload(blockchain: object, network: object, peers: object, latency: int) -> dict:
+    """Validate untrusted RPC result payloads before exposing metrics to the API."""
+    if not isinstance(blockchain, dict) or not isinstance(network, dict) or not isinstance(peers, list):
+        raise NodeRpcError("Bitcoin Core returned an unexpected status response.")
+    if any(not isinstance(peer, dict) for peer in peers):
+        raise NodeRpcError("Bitcoin Core returned an unexpected peer status response.")
+
+    chain = blockchain.get("chain")
+    progress = blockchain.get("verificationprogress")
+    initial_download = blockchain.get("initialblockdownload", False)
+    if not isinstance(chain, str) or not chain.strip():
+        raise NodeRpcError("Bitcoin Core returned an invalid chain identifier.")
+    if (
+        isinstance(progress, bool)
+        or not isinstance(progress, (int, float))
+        or not math.isfinite(progress)
+        or not 0.0 <= progress <= 1.0
+    ):
+        raise NodeRpcError("Bitcoin Core returned an invalid verification progress value.")
+    if not isinstance(initial_download, bool):
+        raise NodeRpcError("Bitcoin Core returned an invalid initial sync status.")
+    if isinstance(latency, bool) or not isinstance(latency, int) or latency < 0:
+        raise NodeRpcError("Bitcoin Core returned an invalid RPC latency value.")
+
+    return {
+        "block_height": _non_negative_int(blockchain, "blocks"),
+        "headers": _non_negative_int(blockchain, "headers"),
+        "peer_count": len(peers),
+        "chain": chain.strip()[:32],
+        "verification_progress": float(progress),
+        "initial_block_download": initial_download,
+        "connections_in": _non_negative_int(network, "connections_in"),
+        "connections_out": _non_negative_int(network, "connections_out"),
+        "version": _non_negative_int(network, "version"),
+        "latency_ms": latency,
+    }
+
+
 async def collect_node_status(endpoint: str, username: str, password: str) -> dict:
     blockchain, latency = await rpc_call(endpoint, username, password, "getblockchaininfo")
     network, _ = await rpc_call(endpoint, username, password, "getnetworkinfo")
     peers, _ = await rpc_call(endpoint, username, password, "getpeerinfo")
-
-    if not isinstance(blockchain, dict) or not isinstance(network, dict) or not isinstance(peers, list):
-        raise NodeRpcError("Bitcoin Core returned an unexpected status response.")
-
-    return {
-        "block_height": int(blockchain.get("blocks", 0)),
-        "headers": int(blockchain.get("headers", 0)),
-        "peer_count": len(peers),
-        "chain": str(blockchain.get("chain", "unknown"))[:32],
-        "verification_progress": float(blockchain.get("verificationprogress", 0.0)),
-        "initial_block_download": bool(blockchain.get("initialblockdownload", False)),
-        "connections_in": int(network.get("connections_in", 0)),
-        "connections_out": int(network.get("connections_out", 0)),
-        "version": int(network.get("version", 0)),
-        "latency_ms": latency,
-    }
+    return collect_node_status_payload(blockchain, network, peers, latency)
