@@ -29,6 +29,23 @@ python -m app.worker
 ```
 Default polling interval is 60 seconds; configure `NODE_POLL_INTERVAL_SECONDS` (minimum 30 seconds). Snapshot history is retained for 30 days by default; configure `NODE_SNAPSHOT_RETENTION_DAYS` (minimum effective one day).
 
+## Supabase database
+
+NodePilot uses the existing Supabase project `nodepilot` (PostgreSQL) as its database. NodePilot tables are isolated in the private `nodepilot` schema; the existing `public` schema and its tables are not modified.
+
+- Supabase project ref: `crnwvwyudgjhbyjossdv`
+- Supabase region: `us-east-1`
+- Migration: `supabase/migrations/20261228085510_create_nodepilot_schema.sql`
+- Database schema: `nodepilot`
+- NodePilot connects directly to PostgreSQL through SQLAlchemy/asyncpg. Supabase Auth and the Data API are not used for NodePilot sign-in; existing FastAPI JWT authentication remains in place.
+- The `nodepilot` schema has RLS enabled on all eight tables and no grants or policies for `anon`, `authenticated`, or `service_role`. Only the trusted backend database role should connect to it.
+
+For Render, use the **shared Session pooler** connection string from Supabase Dashboard → Connect → Session pooler. Render services use IPv4 networking, and Supabase documents Session mode as the pooled IPv4 option for persistent backends. Keep port `5432`; copy the exact pooler hostname and username from the dashboard (do not construct the pooler hostname). Set `DATABASE_SSL=true`.
+
+Set `DATABASE_URL` only in Render's private environment variables. It contains the database password. Never commit it, put it in a `NEXT_PUBLIC_*` variable, or expose it in the browser.
+
+The backend uses a small SQLAlchemy pool (`DATABASE_POOL_SIZE=3`, `DATABASE_MAX_OVERFLOW=2`) and `search_path=nodepilot,public`. Run the Supabase migration before starting the API; application startup verifies that `nodepilot.users` exists and does not create schema objects automatically.
+
 ## Razorpay setup
 1. Create three monthly INR Plans in Razorpay Dashboard matching the prices above.
 2. Put each resulting plan ID into `RAZORPAY_PLAN_STARTER`, `RAZORPAY_PLAN_PRO` and `RAZORPAY_PLAN_BUSINESS`.
@@ -63,33 +80,34 @@ Set `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`.
 ## Cloud deployment
 Deploy the frontend, API, and worker as separate services. Use managed PostgreSQL, TLS, a secret manager, private service-to-database networking, encrypted backups, structured logs and monitoring. Apply egress firewall rules before enabling customer-supplied RPC endpoints. Keep Bitcoin Core RPC inaccessible from the public internet except through an approved HTTPS gateway with read-only credentials.
 
-## Temporary preview deployment (Vercel + Render)
+## Preview deployment (Vercel + Render)
 
-This branch includes a Render Blueprint at the repository root. It provisions a temporary FastAPI preview service and a free Render Postgres database in Singapore. It deliberately does not provision the background worker because Render background workers require a paid compute plan.
+The root `render.yaml` creates a temporary FastAPI preview service. It connects to the existing Supabase project above; it does not create a second database. The manifest is set to the Virginia region to keep the API near the Supabase US East database.
 
-### Render API and database
+### Render API
 
-1. In Render, create a new Blueprint and connect this repository.
-2. Select branch `feat/node-onboarding-monitoring` and use the root `render.yaml`.
-3. Render generates `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY` automatically for this service.
-4. After the API is created, open its `/health` URL. A healthy response confirms that the API can query its database.
-5. Keep the Render API service's `FRONTEND_ORIGIN` as localhost until the Vercel frontend URL is known.
+1. Connect this repository to Render and create a Blueprint from branch `feat/supabase-database`.
+2. Render creates the API service in Virginia and generates `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`.
+3. Copy the **Session pooler** connection string from Supabase Dashboard → Connect. Use the exact pooler hostname and username shown there, port `5432`, and your database password.
+4. Paste the full connection string into the Render `DATABASE_URL` secret field. Keep `DATABASE_SSL=true`; leave the pool settings at 3 and 2 for this preview.
+5. After deployment, open the Render API `/health` URL. It checks both Postgres availability and the existence of the NodePilot schema.
+6. Keep `FRONTEND_ORIGIN` as localhost until the Vercel preview URL is known.
 
 ### Vercel frontend
 
 1. Import `pratikdevelop/nodepilot` into Vercel.
-2. Set the Vercel project Root Directory to `frontend`; keep the default Next.js framework, install command and build command.
-3. Deploy branch `feat/node-onboarding-monitoring` as a preview.
-4. Set the Vercel environment variable `NEXT_PUBLIC_API_URL` to the Render API URL, for example `https://nodepilot-api-preview.onrender.com`, then redeploy the preview.
-5. Set Render's `FRONTEND_ORIGIN` to the exact Vercel deployment origin (scheme and hostname only).
+2. Set Root Directory to `frontend`; use the default Next.js framework, install command and build command.
+3. Deploy branch `feat/supabase-database` as a preview.
+4. Set `NEXT_PUBLIC_API_URL` to the Render API URL and redeploy the preview.
+5. Set Render's `FRONTEND_ORIGIN` to the exact Vercel preview origin (scheme and hostname only).
 
 ### Preview limitations
 
-- This is a temporary test environment, not production. Render free web services spin down after 15 minutes without inbound traffic, and free Render Postgres databases expire after 30 days.
-- The polling worker is not included in the free Blueprint. Manual node checks are available; automatic polling requires adding a separately billed Render background worker running `python -m app.worker`.
-- Billing checkout requires Razorpay test-mode API credentials, webhook secret and test plan IDs to be configured in Render. Until those are configured and a test subscription is active, node onboarding remains blocked by the paid-plan check.
-- Do not add a real Bitcoin node to this public preview until cloud outbound network restrictions are configured. Use a non-production node and read-only RPC credentials only.
-- The Blueprint has automatic deploys disabled. Deploy the preview manually from Render after changes.
+- Render's free web service can sleep when idle; the first request after inactivity may be slow.
+- The background polling worker is not included in this free preview. Manual checks work; continuous monitoring needs a separately billed background worker running `python -m app.worker`.
+- Razorpay checkout needs test API keys, webhook secret and test plan IDs. Without them, subscriptions cannot be activated and node onboarding remains blocked.
+- Do not add a real Bitcoin node until the worker's cloud egress network controls are configured. Use non-production nodes and read-only RPC credentials only.
+- The Render Blueprint has automatic deployment disabled; deploy manually while testing.
 
 ## Security / MVP boundaries
 - Node RPC credentials are encrypted at rest using Fernet and are never returned by the API.
