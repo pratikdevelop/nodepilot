@@ -1,5 +1,6 @@
 import pytest
-from app.rpc import NodeRpcError, parse_rpc_endpoint
+
+from app.rpc import NodeRpcError, READ_ONLY_METHODS, parse_rpc_endpoint
 
 @pytest.mark.parametrize("url", [
     "http://bitcoin.example.com:8332",
@@ -10,6 +11,7 @@ from app.rpc import NodeRpcError, parse_rpc_endpoint
     "https://169.254.169.254/latest/meta-data",
     "https://bitcoin.example.com/?next=http://127.0.0.1",
     "https://user:pass@bitcoin.example.com:8332",
+    "https://bitcoin.example.com:99999",
 ])
 def test_rejects_unsafe_rpc_endpoints(url):
     with pytest.raises(NodeRpcError):
@@ -22,7 +24,6 @@ def test_accepts_https_public_hostname_shape():
     assert port == 443
 
 def test_read_only_method_allowlist_blocks_mutating_methods():
-    from app.rpc import READ_ONLY_METHODS
     assert "getblockchaininfo" in READ_ONLY_METHODS
     assert "sendtoaddress" not in READ_ONLY_METHODS
     assert "stop" not in READ_ONLY_METHODS
