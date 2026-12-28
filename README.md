@@ -28,7 +28,8 @@ Run the worker as a separate process/service alongside the API:
 cd backend
 python -m app.worker
 ```
-Default polling interval is 60 seconds; configure `NODE_POLL_INTERVAL_SECONDS` in the backend environment. The API also supports a manual node check. The dashboard refreshes node summaries and selected-node history every 30 seconds while open.
+Default polling interval is 60 seconds; configure `NODE_POLL_INTERVAL_SECONDS=60 (poll cadence; minimum 30 seconds)
+NODE_SNAPSHOT_RETENTION_DAYS=30 (delete snapshots older than this many days)
 
 ## Razorpay setup
 1. Create three monthly INR Plans in Razorpay Dashboard matching the prices above.
