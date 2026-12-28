@@ -1,12 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, any>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
   }
 }
 
@@ -131,7 +131,7 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
   const [rpcPassword, setRpcPassword] = useState("");
 
   const selectedNode = nodes.find(node => node.id === selectedNodeId) || null;
-  const headers = { Authorization: "Bearer " + token };
+  const headers = useMemo(() => ({ Authorization: "Bearer " + token }), [token]);
 
   const refresh = useCallback(async () => {
     const [plansResponse, subscriptionResponse, nodesResponse] = await Promise.all([
@@ -146,7 +146,7 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
       setNodes(rows);
       setSelectedNodeId(current => current && rows.some(node => node.id === current) ? current : (rows[0]?.id || ""));
     }
-  }, [token]);
+  }, [headers]);
 
   const loadMetrics = useCallback(async () => {
     if (!selectedNodeId) {
@@ -158,7 +158,7 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
       const data = await response.json();
       setSamples(data.samples || []);
     }
-  }, [token, selectedNodeId]);
+  }, [headers, selectedNodeId]);
 
   useEffect(() => {
     let active = true;
@@ -370,7 +370,7 @@ function Dashboard({ token, email, onLogout }: { token: string; email: string; o
           <input className="field" value={nodeName} onChange={event => setNodeName(event.target.value)} placeholder="Production node 01" minLength={2} required />
           <label>HTTPS RPC endpoint</label>
           <input className="field" type="url" value={rpcUrl} onChange={event => setRpcUrl(event.target.value)} placeholder="https://btc-node.example.com:443/" required />
-          <p className="hint">Use a public HTTPS hostname with a valid TLS certificate. Do not expose Bitcoin Core's native RPC port directly.</p>
+          <p className="hint">Use a public HTTPS hostname with a valid TLS certificate. Do not expose Bitcoin Core&apos;s native RPC port directly.</p>
           <label>RPC username</label>
           <input className="field" value={rpcUsername} onChange={event => setRpcUsername(event.target.value)} autoComplete="off" required />
           <label>RPC password</label>
