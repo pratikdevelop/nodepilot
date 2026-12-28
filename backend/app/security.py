@@ -17,7 +17,14 @@ def verify_password(password: str, hashed: str) -> bool:
 
 def create_access_token(user_id: str) -> str:
     now = datetime.now(timezone.utc)
-    return jwt.encode({"sub": user_id, "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes)}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return jwt.encode(
+        {"sub": user_id, "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes)},
+        settings.jwt_secret,
+        algorithm=settings.jwt_algorithm,
+    )
 
 def encrypt_secret(value: str) -> str:
     return fernet.encrypt(value.encode()).decode()
+
+def decrypt_secret(value: str) -> str:
+    return fernet.decrypt(value.encode()).decode()
