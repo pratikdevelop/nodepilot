@@ -15,7 +15,11 @@ services:
     autoDeployTrigger: off
     envVars:
       - key: APP_ENV
-        value: preview
+        value: production
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_MINUTES
+        value: "30"
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_SSL
