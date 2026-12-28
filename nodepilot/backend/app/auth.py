@@ -47,3 +47,19 @@ async def current_user(token: str = Depends(oauth2), db: AsyncSession = Depends(
     if not user or not user.is_active:
         raise HTTPException(401, "User unavailable")
     return user
+
+@router.get("/me")
+async def me(user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    organization = await db.scalar(
+        select(Organization)
+        .join(Membership, Membership.organization_id == Organization.id)
+        .where(Membership.user_id == user.id)
+    )
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "organization": (
+            {"id": str(organization.id), "name": organization.name}
+            if organization else None
+        ),
+    }
