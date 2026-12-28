@@ -99,7 +99,13 @@ async def add_node(body: NodeIn, user=Depends(current_user), db: AsyncSession = 
     )
     subscription_active = bool(sub and sub.status == SubscriptionStatus.active)
     provider_allowed = bool(sub and sub.provider == "razorpay")
-    mock_allowed = bool(sub and sub.provider == "mock" and settings.mock_billing_enabled)
+    mock_allowed = bool(
+        sub
+        and sub.provider == "mock"
+        and settings.mock_billing_enabled
+        and sub.current_period_end is not None
+        and sub.current_period_end > datetime.now(timezone.utc)
+    )
     if not subscription_active or not (provider_allowed or mock_allowed):
         raise HTTPException(402, "An active subscription is required")
 
