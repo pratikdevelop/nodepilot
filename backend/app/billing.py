@@ -78,7 +78,11 @@ async def my_subscription(user=Depends(current_user), db: AsyncSession = Depends
         return {"status": "no_subscription", "plan_id": None, "current_period_end": None}
     plan = await db.get(Plan, sub.plan_id)
     effective_status = sub.status.value
-    if sub.provider == "mock" and not settings.mock_billing_enabled:
+    if sub.provider == "mock" and (
+        not settings.mock_billing_enabled
+        or sub.current_period_end is None
+        or sub.current_period_end <= datetime.now(timezone.utc)
+    ):
         effective_status = "expired"
     return {
         "status": effective_status,
