@@ -5,7 +5,6 @@ Paid Bitcoin Core node monitoring SaaS.
 ## Repository layout
 - `backend/`: FastAPI API, PostgreSQL/SQLAlchemy data layer, JWT authentication, organization tenancy, Razorpay subscriptions, encrypted RPC credentials and a separate polling worker.
 - `frontend/`: Next.js dashboard with registration, login, paid-plan checkout, node onboarding and 24-hour metrics history.
-- `.github/workflows/nodepilot-ci.yml`: backend and frontend CI.
 
 ## Paid plans (no free tier)
 - Starter: ₹199/month, 1 node
