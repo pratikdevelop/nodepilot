@@ -134,8 +134,10 @@ NODE_SNAPSHOT_RETENTION_DAYS=30
 Notes:
 - Supabase Connect should be set to **Session pooler** (port 5432). Copy its hostname and username exactly from the dashboard; do not guess the pooler host. The backend normalizes `postgresql://` to SQLAlchemy's asyncpg driver.
 - If the copied URL contains `sslmode=require`, the backend strips that libpq option and uses `DATABASE_SSL=true` for asyncpg.
-- The Render Blueprint generates a different random 256-bit Base64 value for `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`. The latter is used as the Fernet key; keep it unchanged across deploys or previously stored RPC passwords cannot be decrypted.
+- Render's `generateValue: true` creates a Base64-encoded 256-bit value, which is compatible with Fernet when the complete value is preserved. `CREDENTIAL_ENCRYPTION_KEY` must be the full value (including trailing `=` padding, if present), with no added quotes or whitespace. Keep it unchanged across deploys; previously stored RPC passwords cannot be decrypted with a different key.
 - For local development or a manually created Render service, generate a Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` from the backend virtual environment. Generate a separate strong `JWT_SECRET` (for example, `python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+
+If the API exits with `Fernet key must be 32 url-safe base64-encoded bytes` or `Incorrect padding`, the configured `CREDENTIAL_ENCRYPTION_KEY` is malformed or truncated. In Render → service → Environment, restore the original valid key if one was used before. Otherwise, generate a key with the command above, paste the complete output as the value (without quotes), save, and redeploy. Do not rotate this key after any node RPC password has been encrypted unless you have a migration plan; existing ciphertext requires the original key.
 - URL-encode special characters in the database password if you manually construct a PostgreSQL connection URI; safest is to copy the full Session pooler URI from Supabase Connect.
 - Keep all the above values in Render's secret/environment settings, not in GitHub. Never prefix backend secrets with `NEXT_PUBLIC_`.
 
@@ -159,7 +161,7 @@ Create the three monthly plans in the Razorpay dashboard with the configured pri
 
 The root `render.yaml` provisions only the API service; it does not create another database because NodePilot uses the existing Supabase project. The Blueprint generates `JWT_SECRET` and `CREDENTIAL_ENCRYPTION_KEY`, and the database URI is entered as a secret. If a Render service already exists, add new or changed secrets manually in its Environment page; Render Blueprint `sync: false` values are prompted only on initial creation. See [Render Blueprint environment variable documentation](https://render.com/docs/blueprint-spec).
 
-Automatic deploys remain disabled in the Blueprint. Select the branch `feat/supabase-database` while testing, then switch the service to `main` after PR #5 is merged.
+Automatic deploys remain disabled in the Blueprint. The Render API service is configured to deploy from `main`.
 
 ### Preview limitations
 
