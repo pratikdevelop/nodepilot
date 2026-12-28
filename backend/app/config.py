@@ -46,6 +46,15 @@ class Settings(BaseSettings):
         parsed = parsed.set(query=query)
         return parsed.render_as_string(hide_password=False)
 
+    @staticmethod
+    def parse_cors_origins(value: str) -> list[str]:
+        """Normalize comma-separated frontend origins for exact CORS matching."""
+        return [
+            normalized
+            for origin in value.split(",")
+            if (normalized := origin.strip().rstrip("/"))
+        ]
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
