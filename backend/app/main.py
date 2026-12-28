@@ -8,7 +8,7 @@ from .database import engine, SessionLocal
 from .auth import router as auth_router
 from .billing import router as billing_router, seed_plan_catalog
 from .nodes import router as nodes_router
-from .config import settings
+from .config import Settings, settings
 
 
 @asynccontextmanager
@@ -32,11 +32,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="NodePilot API", version="0.4.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        origin.strip()
-        for origin in settings.frontend_origin.split(",")
-        if origin.strip()
-    ],
+    allow_origins=Settings.parse_cors_origins(settings.frontend_origin),
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=[
